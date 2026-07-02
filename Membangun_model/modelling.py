@@ -1,15 +1,22 @@
 """
 modelling.py
 ============
-Kriteria 2 - Basic: Train a Scikit-Learn model using MANUAL MLflow logging.
+Kriteria 2 - Basic: Train a Scikit-Learn model using MLflow AUTOLOG.
 Uses the preprocessed Melbourne Housing dataset to predict house Price.
 
 Chain of Thought:
   1. Load preprocessed train/test CSVs
-  2. Train RandomForestRegressor with fixed hyperparameters
-  3. MANUALLY log params, metrics (rmse, mae, r2), and the model artifact
-  4. Save two extra artifacts: feature_importance.png & residuals.png
-  5. All logging uses mlflow.log_metric / mlflow.log_param (NOT autolog)
+  2. Aktifkan mlflow.sklearn.autolog() (wajib untuk basic criteria)
+  3. Train RandomForestRegressor dengan hyperparameter tetap
+  4. Autolog akan otomatis menyimpan params, metrics, dan model artifact
+  5. Simpan 2 extra artifacts tambahan: feature_importance.png & residuals.png
+
+Catatan Penting:
+  - Menggunakan mlflow.sklearn.autolog() sesuai ketentuan basic criteria
+  - BUKAN manual log (mlflow.log_param / mlflow.log_metric)
+
+Environment:
+  micromamba activate data
 
 Usage:
     python modelling.py
@@ -32,7 +39,6 @@ from sklearn.metrics import (
     mean_squared_error,
     r2_score,
 )
-from sklearn.model_selection import train_test_split
 
 warnings.filterwarnings("ignore")
 
@@ -119,11 +125,12 @@ def create_residual_plot(y_test, y_pred, save_path):
 
 def train_basic_model():
     """
-    Train RandomForestRegressor with MANUAL MLflow logging (Basic criteria).
+    Train RandomForestRegressor with MLflow AUTOLOG (Basic criteria).
 
-    FIX: The original used mlflow.sklearn.autolog() which does NOT satisfy
-    the assignment requirement for manual logging. This version uses only
-    mlflow.log_metric(), mlflow.log_param(), and mlflow.log_artifact().
+    Sesuai ketentuan reviewer:
+    - Menggunakan mlflow.sklearn.autolog() untuk logging otomatis
+    - Autolog akan otomatis mencatat semua parameter, metrics, dan model
+    - Extra artifacts (feature importance & residuals) tetap di-log secara manual
     """
 
     train_df, test_df = load_preprocessed_data()
@@ -135,31 +142,33 @@ def train_basic_model():
     y_test = test_df[TARGET]
     feature_names = list(X_train.columns)
 
-    # Set MLflow experiment
+    # Set MLflow tracking ke local (file-based)
+    mlflow.set_tracking_uri(f"sqlite:///{os.path.join(SCRIPT_DIR, 'mlflow.db')}")
     mlflow.set_experiment(EXPERIMENT_NAME)
 
     # Create artifact directory
     os.makedirs(ARTIFACT_DIR, exist_ok=True)
 
     # =====================================================================
-    # MANUAL LOGGING — NO autolog
+    # AUTOLOG — Wajib untuk Basic Criteria
     # =====================================================================
-    with mlflow.start_run(run_name="RandomForest_Basic_ManualLog") as run:
+    # Aktifkan autolog SEBELUM start_run
+    mlflow.sklearn.autolog(
+        log_input_examples=True,
+        log_model_signatures=True,
+        log_models=True,
+        log_datasets=True,
+    )
+
+    with mlflow.start_run(run_name="RandomForest_Basic_Autolog") as run:
         print(f"\n{'='*60}")
         print(f"  MLflow Run: {run.info.run_id}")
         print(f"  Experiment: {EXPERIMENT_NAME}")
-        print(f"  Logging Mode: MANUAL (not autolog)")
+        print(f"  Logging Mode: AUTOLOG (mlflow.sklearn.autolog)")
         print(f"{'='*60}\n")
 
-        # ----- Log Parameters -----
-        mlflow.log_param("n_estimators", 100)
-        mlflow.log_param("max_depth", 15)
-        mlflow.log_param("min_samples_split", 5)
-        mlflow.log_param("min_samples_leaf", 2)
-        mlflow.log_param("random_state", 42)
-        mlflow.log_param("n_jobs", -1)
-
         # ----- Train model -----
+        # Autolog akan otomatis mencatat semua parameter model
         model = RandomForestRegressor(
             n_estimators=100,
             max_depth=15,
@@ -170,35 +179,23 @@ def train_basic_model():
         )
         model.fit(X_train, y_train)
 
-        # ----- Predictions -----
+        # ----- Predictions & Evaluation -----
         y_pred = model.predict(X_test)
 
-        # ----- Calculate and Log Metrics (manually) -----
+        # Hitung metrics untuk display (autolog juga mencatat ini otomatis)
         mae = mean_absolute_error(y_test, y_pred)
         mse = mean_squared_error(y_test, y_pred)
         rmse = np.sqrt(mse)
         r2 = r2_score(y_test, y_pred)
-
-        mlflow.log_metric("rmse", rmse)
-        mlflow.log_metric("mae", mae)
-        mlflow.log_metric("r2", r2)
-        mlflow.log_metric("mse", mse)
 
         print(f"  MAE:  {mae:,.2f}")
         print(f"  MSE:  {mse:,.2f}")
         print(f"  RMSE: {rmse:,.2f}")
         print(f"  R²:   {r2:.4f}")
 
-        # ----- Log Model Artifact -----
-        mlflow.sklearn.log_model(
-            model,
-            "random_forest_model",
-            registered_model_name="Melbourne-Housing-RF-Basic",
-        )
-
         # ----- Log Tags -----
         mlflow.set_tag("model_type", "RandomForestRegressor")
-        mlflow.set_tag("logging_mode", "manual")
+        mlflow.set_tag("logging_mode", "autolog")
         mlflow.set_tag("dataset", "Melbourne Housing")
         mlflow.set_tag("author", "RizalMujahiddan")
 
@@ -213,7 +210,7 @@ def train_basic_model():
         mlflow.log_artifact(res_path, "plots")
 
         print(f"\n{'='*60}")
-        print(f"  Model + 2 extra artifacts logged to MLflow (MANUAL)")
+        print(f"  Model + 2 extra artifacts logged to MLflow (AUTOLOG)")
         print(f"  Run ID: {run.info.run_id}")
         print(f"{'='*60}\n")
 
