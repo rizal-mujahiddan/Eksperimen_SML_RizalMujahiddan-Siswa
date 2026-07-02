@@ -1,0 +1,89 @@
+# =============================================================
+# Prometheus Alert Rules - Melbourne Housing ML Monitoring
+# =============================================================
+# File: alert_rules.yml
+# Screenshot naming: 1.rules_latency, 2.notifikasi_email
+# =============================================================
+
+groups:
+  - name: melbourne_housing_ml_alerts
+    rules:
+      # 1. High request rate alert
+      - alert: HighRequestRate
+        expr: avg(rate(prediction_requests_total[5m])) > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High prediction request rate detected"
+          description: "Average request rate is {{ $value }} req/s over the last 5 minutes."
+
+      # 2. High latency alert (1.rules_latency)
+      - alert: HighPredictionLatency
+        expr: histogram_quantile(0.95, rate(prediction_latency_seconds_bucket[5m])) > 1.0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High prediction latency (p95 > 1s)"
+          description: "95th percentile prediction latency is {{ $value }}s."
+
+      # 3. Model server down
+      - alert: ModelServerDown
+        expr: ml_inference_server_status == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ML inference server is down"
+          description: "The inference server has been unreachable for over 1 minute."
+
+      # 4. High error rate
+      - alert: HighErrorRate
+        expr: rate(error_count_total[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value }} errors/s over the last 5 minutes."
+
+      # 5. High CPU usage
+      - alert: HighCPUUsage
+        expr: ml_system_cpu_usage_percent > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on ML server"
+          description: "CPU usage is {{ $value }}% for over 5 minutes."
+
+      # 6. High memory usage
+      - alert: HighMemoryUsage
+        expr: ml_system_memory_usage_percent > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on ML server"
+          description: "Memory usage is {{ $value }}% for over 5 minutes."
+
+      # 7. No predictions in 10 minutes
+      - alert: NoPredictions
+        expr: rate(prediction_requests_total[10m]) == 0
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "No predictions in the last 10 minutes"
+          description: "The model has not received any prediction requests."
+
+      # 8. Anomalous prediction values
+      - alert: AnomalousPredictionValue
+        expr: ml_prediction_price_avg > 5000000 or ml_prediction_price_avg < 50000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Anomalous prediction value detected"
+          description: "Average predicted price is {{ $value }}, which is outside normal range."

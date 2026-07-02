@@ -1,0 +1,37 @@
+{
+  "model_type": "RandomForestRegressor",
+  "best_params": {
+    "max_depth": 15,
+    "min_samples_leaf": 2,
+    "min_samples_split": 5,
+    "n_estimators": 200
+  },
+  "metrics": {
+    "mae": 177235.76120524923,
+    "mse": 91705915001.81409,
+    "rmse": 302829.8449654758,
+    "r2_score": 0.7778594864524837,
+    "mape": 0.1642147318303152,
+    "max_error": 5369536.368198786,
+    "explained_variance_score": 0.777885732716767,
+    "median_absolute_error": 100807.23377340485,
+    "training_r2": 0.8849101342023923,
+    "training_mae": 126165.90357802233
+  },
+  "dataset": "Melbourne Housing",
+  "features": [
+    "Rooms",
+    "Type",
+    "Method",
+    "Distance",
+    "Postcode",
+    "Bedroom2",
+    "Bathroom",
+    "Car",
+    "Landsize",
+    "Regionname",
+    "Propertycount"
+  ],
+  "train_size": 21795,
+  "test_size": 5449
+}

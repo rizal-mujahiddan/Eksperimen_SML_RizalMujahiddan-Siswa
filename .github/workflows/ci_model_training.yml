@@ -1,0 +1,127 @@
+name: CI - Model Training & Docker Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Workflow-CI/**"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+  DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
+
+jobs:
+  train-model:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Miniconda
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-activate-base: true
+          python-version: "3.11"
+
+      - name: Install MLflow and dependencies
+        run: |
+          pip install mlflow scikit-learn pandas numpy matplotlib
+
+      - name: Copy preprocessed data into MLProject
+        run: |
+          # If preprocessed data exists in the repo, copy it
+          if [ -d "preprocessing/Melbourne_housing_preprocessing" ]; then
+            cp -r preprocessing/Melbourne_housing_preprocessing Workflow-CI/MLProject/Melbourne_housing_preprocessing
+          else
+            # Run preprocessing first
+            pip install polars
+            python preprocessing/automate_RizalMujahiddan-siswa.py \
+              --input Melbourne_housing_FULL.csv \
+              --output Workflow-CI/MLProject/Melbourne_housing_preprocessing
+          fi
+
+      - name: Run MLflow Project
+        working-directory: Workflow-CI/MLProject
+        run: |
+          mlflow run . --env-manager=local \
+            -P data_dir=Melbourne_housing_preprocessing \
+            -P n_estimators=200 \
+            -P max_depth=15
+
+      - name: Upload model artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-model-artifacts
+          path: |
+            Workflow-CI/MLProject/mlruns/
+            Workflow-CI/MLProject/artifacts/
+          retention-days: 30
+
+      - name: Commit artifacts to repo
+        run: |
+          git config --local user.email "actions@github.com"
+          git config --local user.name "GitHub Actions"
+          git add Workflow-CI/MLProject/artifacts/ || true
+          git diff --staged --quiet || git commit -m "ci: update model artifacts [automated]"
+          git push || echo "Nothing to push"
+
+  build-docker:
+    runs-on: ubuntu-latest
+    needs: train-model
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install MLflow
+        run: pip install mlflow scikit-learn pandas numpy
+
+      - name: Download model artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: mlflow-model-artifacts
+          path: Workflow-CI/MLProject/
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_TOKEN }}
+
+      - name: Build Docker image with MLflow
+        working-directory: Workflow-CI/MLProject
+        run: |
+          # Find the latest run model URI
+          LATEST_RUN=$(ls -td mlruns/0/*/artifacts/model 2>/dev/null | head -1)
+          if [ -z "$LATEST_RUN" ]; then
+            LATEST_RUN=$(ls -td mlruns/0/*/artifacts/random_forest_model 2>/dev/null | head -1)
+          fi
+          if [ -z "$LATEST_RUN" ]; then
+            echo "No model found in mlruns"
+            exit 1
+          fi
+          
+          # Build Docker image using mlflow
+          mlflow models build-docker \
+            -m "$LATEST_RUN" \
+            -n "${{ secrets.DOCKER_HUB_USERNAME }}/melbourne-housing-model" \
+            --enable-mlserver
+
+      - name: Push Docker image
+        run: |
+          docker push ${{ secrets.DOCKER_HUB_USERNAME }}/melbourne-housing-model:latest

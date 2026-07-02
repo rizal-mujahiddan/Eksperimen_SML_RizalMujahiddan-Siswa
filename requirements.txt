@@ -1,0 +1,27 @@
+# =============================================================
+# Eksperimen SML - RizalMujahiddan
+# Complete dependencies for the entire ML pipeline
+# =============================================================
+
+# Core ML
+scikit-learn>=1.4.0
+pandas>=2.0.0
+numpy>=1.24.0
+polars>=0.20.0
+
+# MLflow & Tracking
+mlflow>=2.10.0
+dagshub>=0.3.0
+
+# Visualization
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# Monitoring & Serving
+prometheus_client>=0.20.0
+flask>=3.0.0
+requests>=2.31.0
+psutil>=5.9.0
+
+# Utilities
+joblib>=1.3.0
